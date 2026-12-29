@@ -1,0 +1,13 @@
+diff --git a/lib/client.js b/lib/client.js
+index f5de187..f05ff1a 100644
+--- a/lib/client.js
++++ b/lib/client.js
+@@ -6128,7 +6128,7 @@ function makeFactory() {
+ 			"locale",
+ 			"connection",
+ 			"remote",
+-			"remote.commands",
++			"remote:commands",
+ 			"commandUi"
+ 		];
+ 		function apply(ctx) {

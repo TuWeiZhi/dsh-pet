@@ -6,7 +6,8 @@
 
 > `01`–`06` 的基准是**上游 0.3.8**；`07`–`10` 是 **0.4.2 增量**，基准是本仓库 **0.4.1**（即要先应用 `01`–`06`，再用 `07`–`10`）；
 > `11`–`12` 是 **0.4.3 增量**，基准是本仓库 **0.4.2**；
-> `13` 是 **0.4.4 增量**，基准是本仓库 **0.4.3**。
+> `13` 是 **0.4.4 增量**，基准是本仓库 **0.4.3**；
+> `14`–`17` 是 **0.4.5 增量**，基准是本仓库 **0.4.4**。
 
 ## 清单
 
@@ -25,6 +26,10 @@
 | `11-lib-client-js-whisper-surface.patch` | `lib/client.js` | +30 / −12 | 0.4.3 浏览器半侧：设置页「让宠物说这句」与菜单碎碎念的 `surface=web` 改成 `surface=any`（`display=desktop` 时原来被宿主判 `pet-not-displayed`，点了没反应），并把试播结果就近渲染在语句池卡片里（`sayMsg`），不再写到页面顶部的 `msg` |
 | `12-runtime-sprite-js-bubble-dismiss.patch` | `runtime/electron-helper/sprite.js` | +88 / −21 | 0.4.3 桌面模式：碎碎念/工作气泡支持**点一下收起**（`bubbleSlot` / `bubbleDismissible` / `dismissBubble`，气泡挂 `is-clickable` 并参与 `syncInputRegions`、`inputBusy`）；隐藏时只摘 `is-on` / `is-clickable`，尺寸类留到下次渲染，避免淡出 0.25s 里字号跳回大号（「收起瞬间气泡短暂变大」） |
 | `13-runtime-whisper-prefs.patch` | `runtime/electron-helper/{shared-core,renderer,sprite,events}.js` + `index.html` | +55 / −8 | 0.4.4 桌面模式：设置页「碎碎念停留秒数」与「文字倍率」**在桌面端生效**（此前桌面端完全不读这两个字段，停留永远写死 10s、文字永远 1×）。`whisperDwellMsOf` / `whisperTextScaleOf`、`loadConfig` 带出两字段、`showWhisper` 用 `duration ?? this.whisperDwellMs` 且 0 = 不自动消失、`.pet-bubble.is-whisper` 把 `--f` 乘 `--dsh-pet-whisper-scale`（配图不跟着放大）、窗口上边距按放大后的字号预留（`bubbleMaxHeightOfPx` / `bubbleTopMarginOfPx`） |
+| `14-lib-index-js-dsh04-compat.patch` | `lib/index.js` | +32 / −5 | 0.4.5 宿主半侧兼容 DSH 0.4.0-rc.1：`inject` 去掉 `connection`；新增 `resolveSiteUrl()` 按 `webserver/entry-url` 收集带令牌入口 URL（替代已移除的 `ctx.connection.authenticatedUrl`）；`/dsh-pet-7340` 路由显式 `auth: 'anonymous'`（DSH 0.2.2 起默认 required） |
+| `15-lib-client-js-remote-key.patch` | `lib/client.js` | +1 / −1 | 0.4.5 浏览器半侧：客户端 `inject` 的 `remote.commands` 改为规范键名 `remote:commands` |
+| `16-src-host-index-ts-dsh04-compat.patch` | `src/host/index.ts` | +37 / −8 | 同上 `14` 的 TypeScript 源码侧等价实现（保持 `src/` 与产物一致） |
+| `17-src-client-app-ts-remote-key.patch` | `src/client/app.ts` | +1 / −1 | 同上 `15` 的 TypeScript 源码侧等价实现 |
 
 ## 怎么用
 
@@ -75,6 +80,11 @@ for p in /path/to/dsh-pet/patches/*.patch; do git apply -p1 "$p" || echo "冲突
   - `sprite.js`：顶部常量 `WHISPER_FONT_RATIO = 0.7473`（与 `index.html` 的 `.is-whisper` 同值）；构造函数里 `this.whisperScale` / `this.whisperDwellMs` 与 `this.margin.t`（按 `max(正文, 放大后碎碎念)` 字号算）；注入 `--dsh-pet-whisper-scale`
   - `events.js`：`showWhisper` 末尾的定时器段落（`dwellMs = duration ?? this.whisperDwellMs`，`dwellMs > 0` 才挂）
   - `index.html`：`.pet-bubble.is-whisper` 里的 `--f: calc(var(--f0) * var(--dsh-pet-whisper-scale, 1))` 与紧随其后的 `.pet-bubble.is-whisper .pet-bub-img { --m: var(--f0); }`（配图不跟着放大）
+- `lib/index.js` / `src/host/index.ts`（0.4.5 新增锚点）：
+  - `inject` 不再包含 `connection`
+  - 新增函数 `resolveSiteUrl(origin)`（在 `launchHelper` 之前）；`launchHelper` 里的 `origin`（优先 `ctx.webServer.getOrigin()`）与 `siteUrl = resolveSiteUrl(origin)` 两行
+  - `webServer.register({ kind: 'prefix', path: ROUTE_PREFIX, auth: 'anonymous', ... })` 的 `auth` 字段
+- `lib/client.js` / `src/client/app.ts`（0.4.5 新增锚点）：客户端插件 `inject` 数组里的 `'remote:commands'`（旧键为 `'remote.commands'`）
 
 改完跑 `npm run verify` —— 它会检查 fork 改动标记（`WHISPER_LINES_BUILTIN`、`dsh-pet-whisper-scale`、`sideAllow` 等）是否还在，防止上游同名文件被整份覆盖回去而不自知。
 

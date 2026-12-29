@@ -6,6 +6,28 @@
 
 ---
 
+## [0.4.5] —— 修复：兼容 DSH 0.4.0-rc.1
+
+一句话：**DSH 0.4 升级到新的认证与依赖体系后，本版本让桌宠重新能加载并正常工作。**
+
+### 修复 · 装不上 / 被判定不兼容
+
+- `engines.dsh: "^0.4.0-rc.1"`；DSH peer 依赖升到 `^0.4.0-rc.1`，React peer 依赖升到 `^19.3.1`。
+
+### 修复 · 宿主 API 迁移
+
+- 站点入口 URL：`ctx.connection.authenticatedUrl()` 自 DSH 0.2.2 起已移除；改为按 `webserver/entry-url` 约定同步收集 Token Provider 贡献的带令牌入口 URL，取不到时回落裸 origin。
+- WebServer 路由：DSH 0.2.2 起路由默认要求认证；`/dsh-pet-7340` 前缀路由显式声明 `auth: "anonymous"`，恢复原先对本地设置页/第三方调用方公开的行为（来源校验仍生效）。
+- 浏览器端注入键：`remote.commands` 改为当前规范的 `remote:commands`（属性访问 `ctx.remote.commands` 不变）。
+
+### 验证（Windows / DSH 0.4.0-rc.1）
+
+- `plugin_manager` 安装后启用状态为 `true`，不再报 `incompatible-version`；`shell.overlay` 的 `pet` 与 `settings.section` 的 `pet-config` 均已激活。
+- 无凭据 `GET /dsh-pet-7340/config`、`GET /dsh-pet-7340/state` 均返回 200。
+- 桌面 Helper 启动路径未在本机触发验证（测试配置 `display: none`）。
+
+---
+
 ## [0.4.4] —— 修复：设置页的「碎碎念停留秒数」与「文字倍率」在桌面端完全没生效
 
 一句话：**这两项在设置页里填了能存下来、浏览器端也认，但桌面端从头到尾没读过它们 —— 停留永远写死 10 秒、文字永远 1×。这一版让桌面端按配置走。**
