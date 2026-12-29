@@ -172,8 +172,8 @@ import {
 
 /** 插件行 id（与 cordis.patch.yml 一致） */
 export const name = 'pet';
-/** 需要注入的服务：webServer（路由）+ agentDefaultModel（当前服务商）+ credentials（凭证）+ llm（对话模型调用）+ commands（/balance 斜杠命令）+ connection（桌面 Helper「打开网站」用的已鉴权站点 URL） */
-export const inject = ['webServer', 'agentDefaultModel', 'credentials', 'llm', 'commands', 'connection'];
+/** 需要注入的服务：webServer（路由 + webserver/entry-url 入口）+ agentDefaultModel（当前服务商）+ credentials（凭证）+ llm（对话模型调用）+ commands（/balance 斜杠命令） */
+export const inject = ['webServer', 'agentDefaultModel', 'credentials', 'llm', 'commands'];
 
 /** 本包目录：宿主构建产物位于 lib/，其上一级即包根。 */
 const PACKAGE_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -977,6 +977,32 @@ export function apply(ctx: any): void {
   /** 「无图形环境」提示只在进程生命周期内打一次，避免守护循环刷屏 */
   let displayWarned = false;
 
+  /**
+   * 解析带登录令牌的站点入口 URL。
+   * DSH 0.2.2 起 Connection 移除了 authenticatedUrl（登录迁到 host-authentication-token）；
+   * Token Provider 按 webserver/entry-url 约定同步贡献完整入口 URL。这里按同一约定收集，
+   * 找不到时回落到裸 origin（未启用 Token 时裸地址即可访问）。
+   */
+  const resolveSiteUrl = (origin: string): string => {
+    try {
+      const entries: Array<{ label?: string; url?: string; open?: boolean }> = [];
+      ctx.emit(ctx.webServer, 'webserver/entry-url', origin, entries);
+      const base = new URL(origin);
+      const match = entries.find((entry) => {
+        if (!entry || typeof entry.url !== 'string') return false;
+        try {
+          const url = new URL(entry.url);
+          return url.origin === base.origin && url.pathname === base.pathname && url.searchParams.getAll('token').length === 1 && Boolean(url.searchParams.get('token'));
+        } catch {
+          return false;
+        }
+      });
+      return match && typeof match.url === 'string' ? match.url : origin;
+    } catch {
+      return origin;
+    }
+  };
+
   /** 用已确认存在的 Electron 路径拉起桌面 Helper（每只桌面宠物一个局部小窗口）。 */
   const launchHelper = (electronPath: string | undefined): void => {
     if (helper || disposed) return;
@@ -993,12 +1019,10 @@ export function apply(ctx: any): void {
       }
       return;
     }
-    const origin = `http://127.0.0.1:${port}`;
-    // 右键「打开网站」交出去的是裸 origin：DSH 只在 `GET /` 接受本进程的启动令牌，换发绑定 authority 的
-    // 签名 Cookie，其余请求一律 401 —— 默认浏览器没有该 authority 的 Cookie 时必然打不开（#87）。
-    // 令牌等价登录态：只经子进程环境变量递到 helper 内存，不落盘、不进日志；authority 必须保持
-    // 127.0.0.1（与 localhost 算两套 Cookie），故这里传 origin 而不是另拼地址。
-    const siteUrl = ctx.connection.authenticatedUrl(origin);
+    const origin = typeof ctx.webServer?.getOrigin === 'function' ? ctx.webServer.getOrigin() : `http://127.0.0.1:${port}`;
+    // 右键「打开网站」需要带登录令牌的站点入口：Token Provider 按 webserver/entry-url 约定贡献完整 URL；
+    // 令牌等价登录态，只经子进程环境变量递到 helper 内存，不落盘、不进日志。
+    const siteUrl = resolveSiteUrl(origin);
     // 桌面渲染端也从同一份 handlePetRoute 拿成品配置（每只宠物一个局部小窗口；经管道，不走 HTTP——
     // DSH Desktop 2.0.3+ 会拦插件自拉进程的裸 HTTP 请求，浏览器访问闸门只放行带令牌的请求）
     const configUrl = `${origin}${ROUTE_PREFIX}/config`;
@@ -2251,6 +2275,9 @@ export function apply(ctx: any): void {
       ctx.webServer.register({
         kind: 'prefix',
         path: ROUTE_PREFIX,
+        // DSH 0.2.2 起 WebServer 路由默认要求认证；本插件路由同时供桌面 Helper 的
+        // 回退 HTTP 通路与本地设置页/第三方调用使用，保持原来的公开行为（仍有来源校验）。
+        auth: 'anonymous',
         handler: async (req: IncomingMessage, res: ServerResponse) => {
           // 挂起等待（/playback?wait=）期间调用方可能提前断开：据此中止等待，
           // 否则那个等待者要一直留到超时才回收。'close' 在正常应答后也会触发，但那时监听已摘掉。
